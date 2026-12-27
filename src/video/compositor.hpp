@@ -16,8 +16,9 @@
 
 #pragma once
 
-#include <vector>
+#include <functional>
 #include <memory>
+#include <vector>
 
 #include "util/obstackpp.hpp"
 
@@ -35,7 +36,7 @@ public:
   Compositor(VideoSystem& video_system, float time_offset);
   ~Compositor();
 
-  void render();
+  void render(const std::function<void()>& before_flip = {});
 
   /** Create a DrawingContext, if overlay is true the context will not
       feature light rendering. This is required for contexts that

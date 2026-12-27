@@ -49,7 +49,7 @@ Compositor::make_context(bool overlay)
 }
 
 void
-Compositor::render()
+Compositor::render(const std::function<void()>& before_flip)
 {
   auto& lightmap = m_video_system.get_lightmap();
 
@@ -140,6 +140,8 @@ Compositor::render()
   {
     ctx->clear();
   }
+  if (before_flip)
+    before_flip();
   m_video_system.flip();
 
   obstack_free(&m_obst, nullptr);

@@ -17,6 +17,8 @@
 #pragma once
 
 #include <string>
+
+#include <config.h>
 #include <SDL3/SDL.h>
 
 #include "video/sdl_surface_ptr.hpp"
@@ -28,4 +30,8 @@ public:
   static SDLSurfacePtr create_rgb(int width, int height);
   static SDLSurfacePtr from_file(const std::string& filename);
   static int save_png(const SDL_Surface& surface, const std::string& filename);
+#ifdef ENABLE_LAN_COOP
+  static SDLSurfacePtr load_jpg(SDL_IOStream& stream);
+  static bool save_jpg(SDL_Surface& surface, SDL_IOStream& stream, int quality);
+#endif
 };

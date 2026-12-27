@@ -26,6 +26,10 @@
 #include "audio/dummy_sound_source.hpp"
 #include "audio/sound_file.hpp"
 #include "audio/stream_sound_source.hpp"
+#include "config.h"
+#ifdef ENABLE_LAN_COOP
+#  include "supertux/lan_session.hpp"
+#endif
 #include "util/log.hpp"
 
 SoundManager::SoundManager() :
@@ -189,6 +193,9 @@ void
 SoundManager::play(const std::string& filename, const Vector& pos,
   const float gain)
 {
+#ifdef ENABLE_LAN_COOP
+  lan::session().record_sound(filename);
+#endif
   if (!m_sound_enabled)
     return;
 

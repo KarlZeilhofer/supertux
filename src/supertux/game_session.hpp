@@ -19,7 +19,9 @@
 #include "supertux/screen.hpp"
 #include "util/currenton.hpp"
 
+#include <array>
 #include <cassert>
+#include <cstdint>
 #include <memory>
 #include <sstream>
 #include <unordered_map>
@@ -28,7 +30,12 @@
 
 #include <simplesquirrel/table.hpp>
 
+#include "config.h"
+
 #include "math/vector.hpp"
+#ifdef ENABLE_LAN_COOP
+#  include "network/lan_transport.hpp"
+#endif
 #include "squirrel/squirrel_scheduler.hpp"
 #include "squirrel/squirrel_util.hpp"
 #include "supertux/game_object.hpp"
@@ -139,6 +146,10 @@ public:
   void toggle_pause();
   void abort_level();
   bool is_active() const;
+#ifdef ENABLE_LAN_COOP
+  bool is_lan_level() const;
+  bool has_lan_player(int id) const;
+#endif
   inline void skip_intro() { m_skip_intro = true; }
 
   // TODO: Use pointer instead of reference. m_savegame can be NULL when the
@@ -153,6 +164,10 @@ public:
 
 private:
   void check_end_conditions();
+#ifdef ENABLE_LAN_COOP
+  void update_lan_players();
+  void remove_lan_players();
+#endif
 
   void drawstatus(DrawingContext& context);
   void draw_pause(DrawingContext& context);
@@ -171,6 +186,9 @@ public:
 private:
   Level* m_level;
   std::unique_ptr<Level> m_level_storage;
+#ifdef ENABLE_LAN_COOP
+  std::array<uint32_t, lan::max_guests> m_lan_players{};
+#endif
   SurfacePtr m_statistics_backdrop;
 
   ssq::Table m_data_table;

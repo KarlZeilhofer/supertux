@@ -40,6 +40,9 @@
 #include "supertux/debug.hpp"
 #include "supertux/fadetoblack.hpp"
 #include "supertux/gameconfig.hpp"
+#ifdef ENABLE_LAN_COOP
+#  include "supertux/lan_session.hpp"
+#endif
 #include "supertux/level.hpp"
 #include "supertux/level_parser.hpp"
 #include "supertux/levelintro.hpp"
@@ -197,6 +200,107 @@ GameSession::on_player_removed(int id)
   return false;
 }
 
+#ifdef ENABLE_LAN_COOP
+bool
+GameSession::is_lan_level() const
+{
+  return m_currentsector && m_savegame && !m_savegame->is_title_screen() && !Editor::is_active();
+}
+
+bool
+GameSession::has_lan_player(int id) const
+{
+  return id > 0 && static_cast<size_t>(id) <= m_lan_players.size() && m_lan_players[id - 1] != 0;
+}
+
+void
+GameSession::update_lan_players()
+{
+  if (!is_lan_level())
+    return;
+
+  auto& network = lan::session();
+  auto& status = m_savegame->get_player_status();
+  bool removed = false;
+  for (unsigned slot = 0; slot < m_lan_players.size(); ++slot)
+  {
+    const auto& guest = network.guest(slot);
+    const uint32_t generation = guest.connected ? guest.generation : 0;
+    const int id = static_cast<int>(slot) + 1;
+    if (m_lan_players[slot] != 0 && m_lan_players[slot] != generation)
+    {
+      removed |= on_player_removed(id);
+      m_lan_players[slot] = 0;
+      if (id < status.m_num_players)
+      {
+        status.bonus[id] = BONUS_NONE;
+        status.m_item_pockets[id] = BONUS_NONE;
+      }
+    }
+  }
+  if (removed)
+    m_currentsector->flush_game_objects();
+
+  if (!network.hosting() || network.guest_count() == 0)
+  {
+    status.end_temporary_players();
+    return;
+  }
+
+  if (m_game_pause || m_end_sequence ||
+      m_currentsector->get_object_count<Player>([](const Player& player) { return player.is_active(); }) == 0)
+    return;
+
+  bool added = false;
+  for (unsigned slot = 0; slot < m_lan_players.size(); ++slot)
+  {
+    const auto& guest = network.guest(slot);
+    if (!guest.connected || m_lan_players[slot] != 0)
+      continue;
+
+    const int id = static_cast<int>(slot) + 1;
+    status.begin_temporary_players();
+    while (status.m_num_players <= id)
+      status.add_player();
+    status.bonus[id] = BONUS_NONE;
+    status.m_item_pockets[id] = BONUS_NONE;
+    if (m_boni_at_start.size() <= static_cast<size_t>(id))
+    {
+      m_boni_at_start.resize(id + 1, BONUS_NONE);
+      m_pockets_at_start.resize(id + 1, BONUS_NONE);
+    }
+    m_boni_at_start[id] = BONUS_NONE;
+    m_pockets_at_start[id] = BONUS_NONE;
+    auto& player = m_currentsector->add<Player>(status, "Tux" + std::to_string(id + 1), id,
+                                               network.controller(slot));
+    player.multiplayer_prepare_spawn(true);
+    player.make_temporarily_safe(SAFE_TIME);
+    m_lan_players[slot] = guest.generation;
+    added = true;
+  }
+  if (added)
+    m_currentsector->flush_game_objects();
+}
+
+void
+GameSession::remove_lan_players()
+{
+  if (!is_lan_level())
+    return;
+
+  bool changed = false;
+  for (unsigned slot = 0; slot < m_lan_players.size(); ++slot)
+  {
+    if (m_lan_players[slot] != 0)
+      changed |= on_player_removed(static_cast<int>(slot) + 1);
+  }
+  m_lan_players.fill(0);
+  if (changed)
+    m_currentsector->flush_game_objects();
+  m_savegame->get_player_status().end_temporary_players();
+}
+#endif
+
 void
 GameSession::restart_level(bool after_death, bool preserve_music)
 {
@@ -235,6 +339,9 @@ GameSession::restart_level(bool after_death, bool preserve_music)
   InputManager::current()->reset();
 
   m_currentsector = nullptr;
+#ifdef ENABLE_LAN_COOP
+  m_lan_players.fill(0);
+#endif
 
   try {
     if (FileSystem::dirname(m_levelfile) == "./") {
@@ -585,6 +692,9 @@ GameSession::setup()
 void
 GameSession::leave()
 {
+#ifdef ENABLE_LAN_COOP
+  remove_lan_players();
+#endif
   MouseCursor::current()->set_visible(true);
   m_data_table.clear();
 }
@@ -629,6 +739,9 @@ GameSession::update(float dt_sec, const Controller& controller)
   // design choice, if you prefer it not to animate when paused, add `if (!m_game_pause)`).
   m_level->m_stats.update_timers(dt_sec);
 
+#ifdef ENABLE_LAN_COOP
+  update_lan_players();
+#endif
   check_end_conditions();
 
   const auto& players = m_currentsector->get_players();

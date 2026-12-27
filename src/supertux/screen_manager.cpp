@@ -18,12 +18,19 @@
 
 #include "supertux/screen_manager.hpp"
 
+#ifdef ENABLE_LAN_COOP
+#  include <fmt/format.h>
+#endif
+
 #include "addon/addon_manager.hpp"
 #include "audio/sound_manager.hpp"
 #include "control/input_manager.hpp"
 #include "gui/dialog.hpp"
 #include "gui/menu_manager.hpp"
 #include "gui/mousecursor.hpp"
+#ifdef ENABLE_LAN_COOP
+#  include "network/lan_video.hpp"
+#endif
 #include "object/player.hpp"
 #include "sdk/integration.hpp"
 #include "squirrel/squirrel_virtual_machine.hpp"
@@ -35,14 +42,19 @@
 #include "supertux/game_session.hpp"
 #include "supertux/gameconfig.hpp"
 #include "supertux/globals.hpp"
+#ifdef ENABLE_LAN_COOP
+#  include "supertux/lan_session.hpp"
+#endif
 #include "supertux/level.hpp"
 #include "supertux/menu/menu_storage.hpp"
 #include "supertux/resources.hpp"
 #include "supertux/screen_fade.hpp"
 #include "supertux/sector.hpp"
+#include "util/gettext.hpp"
 #include "util/log.hpp"
 #include "video/compositor.hpp"
 #include "video/drawing_context.hpp"
+#include "video/video_system.hpp"
 
 #include <stdio.h>
 #include <chrono>
@@ -138,6 +150,9 @@ ScreenManager::ScreenManager(VideoSystem& video_system, InputManager& input_mana
   m_menu_manager(new MenuManager()),
   m_controller_hud(new ControllerHUD),
   m_mobile_controller(),
+#ifdef ENABLE_LAN_COOP
+  m_lan_video(std::make_unique<lan::Video>()),
+#endif
   last_time(std::chrono::steady_clock::now()),
   elapsed_time(0.0f),
   seconds_per_step(1.0f / LOGICAL_FPS),
@@ -151,6 +166,9 @@ ScreenManager::ScreenManager(VideoSystem& video_system, InputManager& input_mana
 
 ScreenManager::~ScreenManager()
 {
+#ifdef ENABLE_LAN_COOP
+  lan::session().stop();
+#endif
 }
 
 void
@@ -277,6 +295,15 @@ ScreenManager::draw(Compositor& compositor, FPS_Stats& fps_statistics)
 {
   assert(!m_screen_stack.empty());
 
+#ifdef ENABLE_LAN_COOP
+  if (m_lan_client)
+  {
+    draw_lan_guest(compositor);
+    compositor.render();
+    return;
+  }
+#endif
+
   // draw the actual screen
   m_screen_stack.back()->draw(compositor);
 
@@ -306,9 +333,99 @@ ScreenManager::draw(Compositor& compositor, FPS_Stats& fps_statistics)
 
   MouseCursor::current()->draw(context);
 
-  // render everything
+#ifdef ENABLE_LAN_COOP
+  auto& network = lan::session();
+  const auto* game = dynamic_cast<const GameSession*>(m_screen_stack.back().get());
+  const bool share = network.hosting() && network.guest_count() != 0 &&
+                     game && game->is_lan_level() && !m_menu_manager->is_active() &&
+                     !m_menu_manager->has_dialog() && !Console::current()->hasFocus();
+  if (share)
+  {
+    m_lan_sharing = true;
+    compositor.render([this, &network] {
+      try
+      {
+        auto frame = m_lan_video->capture(m_video_system);
+        if (!frame.empty())
+          network.send_frame(std::move(frame));
+      }
+      catch (const std::exception& error)
+      {
+        network.stop();
+        m_lan_sharing = false;
+        m_lan_video->clear();
+        Dialog::show_message(fmt::format(fmt::runtime(_("LAN hosting stopped.\n{}")), error.what()));
+      }
+    });
+    return;
+  }
+  if (m_lan_sharing)
+  {
+    network.send_frame({0});
+    m_lan_video->clear();
+    m_lan_sharing = false;
+  }
+#endif
+
   compositor.render();
 }
+
+#ifdef ENABLE_LAN_COOP
+void
+ScreenManager::update_lan_connection()
+{
+  auto& network = lan::session();
+  network.poll();
+  if (network.connected() == m_lan_client)
+    return;
+
+  m_lan_client = network.connected();
+  m_input_manager.reset();
+  m_lan_video->clear();
+  if (m_lan_client)
+  {
+    m_menu_manager->clear_menu_stack(true);
+    if (Console::current()->hasFocus())
+      Console::current()->toggle();
+    SoundManager::current()->pause_music();
+  }
+  else
+  {
+    SoundManager::current()->resume_music();
+    m_menu_manager->set_menu(MenuStorage::MAIN_MENU, true);
+    m_menu_manager->push_menu(MenuStorage::LAN_MENU, true);
+    if (!network.error().empty())
+      Dialog::show_message(fmt::format(fmt::runtime(_("LAN connection ended.\n{}")), network.error()));
+  }
+}
+
+void
+ScreenManager::draw_lan_guest(Compositor& compositor)
+{
+  auto& network = lan::session();
+  const auto frame = network.take_frame();
+  if (frame.size() == 1 && frame.front() == 0)
+    m_lan_video->clear();
+  else if (!frame.empty())
+    m_lan_video->receive(m_video_system, frame);
+
+  auto& context = compositor.make_context(true);
+  m_lan_video->draw(context);
+  const float center = static_cast<float>(context.get_width()) * 0.5f;
+  const float bottom = static_cast<float>(context.get_height()) - BORDER_Y;
+  if (!m_lan_video->has_frame())
+  {
+    context.color().draw_text(Resources::normal_font, _("Waiting for the host to play a level…"),
+                              Vector(center, bottom * 0.5f), ALIGN_CENTER, LAYER_HUD);
+  }
+  const std::string label = fmt::format(fmt::runtime(_("Player {}  ·  Esc to disconnect")), network.player_slot() + 2);
+  const float half_width = Resources::small_font->get_text_width(label) * 0.5f + 6.f;
+  context.color().draw_filled_rect(Rectf(center - half_width, bottom - 4.f, center + half_width,
+                                        bottom + Resources::small_font->get_height()),
+                                   Color(0.f, 0.f, 0.f, 0.75f), LAYER_HUD - 1);
+  context.color().draw_text(Resources::small_font, label, Vector(center, bottom), ALIGN_CENTER, LAYER_HUD);
+}
+#endif
 
 void
 ScreenManager::update_gamelogic(float dt_sec)
@@ -320,6 +437,30 @@ ScreenManager::update_gamelogic(float dt_sec)
     m_mobile_controller.update();
     m_mobile_controller.apply(controller);
   }
+
+#ifdef ENABLE_LAN_COOP
+  auto& network = lan::session();
+  if (m_lan_client)
+  {
+    if (m_lan_leave_requested || controller.pressed_any(Control::ESCAPE, Control::START))
+    {
+      m_lan_leave_requested = false;
+      network.stop();
+      update_lan_connection();
+    }
+    else
+    {
+      auto* window = m_video_system.get_window();
+      network.send_input(controller, (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0);
+      network.play_sounds();
+    }
+    return;
+  }
+  const auto* game = m_screen_stack.empty() ? nullptr :
+    dynamic_cast<const GameSession*>(m_screen_stack.back().get());
+  network.apply_remote_inputs(network.hosting() && game && game->is_lan_level() &&
+                              !m_menu_manager->is_active() && !Console::current()->hasFocus());
+#endif
 
   SquirrelVirtualMachine::current()->update(g_game_time);
 
@@ -412,6 +553,33 @@ ScreenManager::process_events()
         break;
     }
     m_input_manager.process_event(event);
+
+#ifdef ENABLE_LAN_COOP
+    if (m_lan_client)
+    {
+      switch (event.type)
+      {
+        case SDL_EVENT_QUIT: quit(); break;
+        case SDL_EVENT_WINDOW_RESIZED:
+          m_video_system.on_resize(event.window.data1, event.window.data2);
+          on_window_resize();
+          break;
+        case SDL_EVENT_WINDOW_HIDDEN:
+        case SDL_EVENT_WINDOW_FOCUS_LOST: m_input_manager.reset(); break;
+        case SDL_EVENT_KEY_DOWN:
+          if (event.key.key == SDLK_ESCAPE)
+            m_lan_leave_requested = true;
+          else if (event.key.key == SDLK_F11 && !event.key.repeat)
+          {
+            g_config->use_fullscreen = !g_config->use_fullscreen;
+            m_video_system.apply_config();
+          }
+          break;
+        default: break;
+      }
+      continue;
+    }
+#endif
 
 #define LOGMOUSEY(var) VideoSystem::current()->get_viewport().to_logical(0, var).y
     // If the console is focused, try to funnel mouse events into that. Lisp
@@ -678,6 +846,9 @@ void ScreenManager::loop_iter()
     // end sequence and debugging, dtime can be changed.
     float dtime = seconds_per_step * m_speed * speed_multiplier;
     g_game_time += dtime;
+#ifdef ENABLE_LAN_COOP
+    update_lan_connection();
+#endif
     process_events();
     update_gamelogic(dtime);
     elapsed_time -= seconds_per_step;

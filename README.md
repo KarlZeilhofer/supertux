@@ -77,6 +77,26 @@ Other useful keys include the Esc key, which is used to go to the menu
 or to go up a level in the menu. The menu can be navigated using the
 arrow keys or the mouse.
 
+### LAN co-op
+
+Run the same LAN-enabled build on every computer. On the host, open
+**LAN Co-op → Host LAN Game**, then start a story level or a contributed level.
+On the other computers, use **Find LAN Games**, or enter the host's IPv4 address
+in **LAN Co-op** and choose **Join LAN Game**. Discovery uses UDP and the game
+uses TCP, both on port 27870 by default.
+
+One host and up to three guests play with a shared camera. Each guest uses
+their own configured controls and can join a level already in progress. Press
+the action button to respawn beside another player after a death. The host
+selects levels, pauses the game and saves the shared progress. Guests can
+press Esc to leave. **Stop Hosting** in the host's LAN menu ends the session.
+
+The host runs the game and streams its level view to the guests. Guests
+play selected gameplay sound effects from their own installation. The
+feature is intended for a trusted local network. Desktop builds can disable
+it with `-DENABLE_LAN_COOP=OFF`. Hosting requires JPEG encoding support in
+SDL3_image.
+
 ## Community
 
 In case you need help, feel free to reach out using the following means:

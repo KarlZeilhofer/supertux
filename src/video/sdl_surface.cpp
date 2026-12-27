@@ -16,6 +16,7 @@
 
 #include "video/sdl_surface.hpp"
 
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 
@@ -24,6 +25,60 @@
 
 #include "physfs/physfs_sdl.hpp"
 #include "util/log.hpp"
+
+#ifdef ENABLE_LAN_COOP
+namespace {
+
+// Some SDL_image JPEG backends lazily initialize shared codec state. Protect
+// asset loading and LAN frame I/O with the same mutex.
+class ImageLock final
+{
+public:
+  ImageLock() :
+    m_mutex(get_mutex())
+  {
+    SDL_LockMutex(&m_mutex);
+  }
+
+  ~ImageLock()
+  {
+    SDL_UnlockMutex(&m_mutex);
+  }
+
+private:
+  static SDL_Mutex& get_mutex()
+  {
+    static const std::unique_ptr<SDL_Mutex, decltype(&SDL_DestroyMutex)>
+      s_mutex(SDL_CreateMutex(), &SDL_DestroyMutex);
+    if (!s_mutex)
+      throw std::runtime_error(SDL_GetError());
+    return *s_mutex;
+  }
+
+private:
+  SDL_Mutex& m_mutex;
+
+private:
+  ImageLock(const ImageLock&) = delete;
+  ImageLock& operator=(const ImageLock&) = delete;
+};
+
+} // namespace
+
+SDLSurfacePtr
+SDLSurface::load_jpg(SDL_IOStream& stream)
+{
+  const ImageLock lock;
+  return SDLSurfacePtr(IMG_LoadJPG_IO(&stream));
+}
+
+bool
+SDLSurface::save_jpg(SDL_Surface& surface, SDL_IOStream& stream, int quality)
+{
+  const ImageLock lock;
+  return IMG_SaveJPG_IO(&surface, &stream, false, quality);
+}
+#endif
 
 SDLSurfacePtr
 SDLSurface::create_rgba(int width, int height)
@@ -81,6 +136,9 @@ SDLSurfacePtr
 SDLSurface::from_file(const std::string& filename)
 {
   log_debug << "loading image: " << filename << std::endl;
+#ifdef ENABLE_LAN_COOP
+  const ImageLock lock;
+#endif
   auto stream = get_physfs_SDLRWops(filename);
   if (!stream)
   {
