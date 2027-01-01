@@ -14,6 +14,9 @@
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "supertux/lan_session.hpp"
+#include "worldmap/level_tile.hpp"
+#include "worldmap/tux.hpp"
+#include "worldmap/worldmap.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -138,6 +141,9 @@ Session::stop()
   m_remote_ended = true;
   m_pending_ticks.clear();
   m_transport.stop();
+  m_remote_map.reset();
+  m_last_map.clear();
+  m_map_guests.fill(0);
 }
 
 const std::string&
@@ -192,6 +198,71 @@ Session::poll()
     synchronize_guests();
 }
 
+bool
+Session::on_map() const
+{
+  auto* map = worldmap::WorldMap::current();
+  return !m_game && map && map->is_lan_map();
+}
+
+void
+Session::open_map()
+{
+  if (!hosting() || m_game || worldmap::WorldMap::current())
+    throw std::runtime_error(_("Only the host can open the LAN world map."));
+  auto map = worldmap::WorldMap::create_lan_map(false);
+  MenuManager::instance().clear_menu_stack(true);
+  ScreenManager::current()->push_screen(std::move(map));
+}
+
+void
+Session::sync_map()
+{
+  auto& sector = worldmap::WorldMap::current()->get_sector();
+  auto& tux = sector.get_tux();
+  static_assert(island_paths.size() <= 32);
+  if (hosting())
+  {
+    MapState state;
+    state.x = static_cast<std::uint16_t>(tux.get_tile_pos().x);
+    state.y = static_cast<std::uint16_t>(tux.get_tile_pos().y);
+    for (const auto& tile : sector.get_objects_by_type<worldmap::LevelTile>())
+    {
+      if (!tile.is_solved()) continue;
+      const auto path = "levels/world1/" + tile.get_level_filename();
+      const auto it = std::find(island_paths.begin(), island_paths.end(), path);
+      if (it != island_paths.end())
+        state.solved |= 1u << (it - island_paths.begin());
+    }
+    const auto packet = encode_map(state);
+    for (unsigned i = 0; i < max_guests; ++i)
+    {
+      const auto& guest = m_transport.guests()[i];
+      if (guest.connected && (packet != m_last_map || guest.generation != m_map_guests[i]))
+      {
+        m_transport.send_game_to(i, packet);
+        m_map_guests[i] = guest.generation;
+      }
+    }
+    m_last_map = packet;
+  }
+  else if (m_remote_map)
+  {
+    const auto state = *m_remote_map;
+    m_remote_map.reset();
+    if (state.x >= sector.get_tiles_width() || state.y >= sector.get_tiles_height())
+      throw std::runtime_error(_("Invalid LAN map position."));
+    tux.set_tile_pos(Vector(state.x, state.y));
+    for (auto& tile : sector.get_objects_by_type<worldmap::LevelTile>())
+    {
+      const auto path = "levels/world1/" + tile.get_level_filename();
+      const auto it = std::find(island_paths.begin(), island_paths.end(), path);
+      if (it != island_paths.end())
+        tile.set_solved((state.solved & (1u << (it - island_paths.begin()))) != 0);
+    }
+  }
+}
+
 void
 Session::start_level(const std::string& path)
 {
@@ -215,12 +286,15 @@ Session::update_screens()
     return;
   }
 
+  if (m_closing_map && on_map())
+    return; // pop_screen is queued until the next screen switch.
+  m_closing_map = false;
   if (m_reopen_menu)
   {
     m_reopen_menu = false;
     restore_settings();
     auto& menu = MenuManager::instance();
-    if (connected())
+    if (connected() || on_map())
     {
       menu.clear_menu_stack(true);
     }
@@ -233,6 +307,21 @@ Session::update_screens()
 
   try
   {
+    if (on_map() && !hosting() && !connected())
+    {
+      m_closing_map = true;
+      ScreenManager::current()->pop_screen();
+      m_reopen_menu = true;
+      return;
+    }
+    if (connected() && m_remote_map && !on_map() && !m_pending_level)
+    {
+      ScreenManager::current()->push_screen(worldmap::WorldMap::create_lan_map(true));
+      return;
+    }
+    if (on_map() && worldmap::WorldMap::current()->lan_ready())
+      sync_map();
+
     if (hosting() && !m_requested_level.empty())
     {
       LevelStart next;
@@ -259,7 +348,11 @@ Session::update_screens()
   {
     restore_settings();
     if (hosting())
+    {
+      if (on_map())
+        worldmap::WorldMap::current()->load_state();
       Dialog::show_message(e.what());
+    }
     else
       fail(e.what());
   }
@@ -283,6 +376,7 @@ Session::open_level(LevelStart start)
   m_next_tick = 1;
   m_sent_players.fill(0);
   m_history.clear();
+  m_last_map.clear();
   if (hosting())
   {
     m_pending_ticks.clear();
@@ -341,6 +435,10 @@ Session::receive(GameMessage message)
 {
   switch (message.event)
   {
+    case GameEvent::MAP:
+      m_remote_map = message.map;
+      break;
+
     case GameEvent::BEGIN:
       m_receive_round = message.round;
       m_receive_tick = 1;

@@ -187,8 +187,12 @@ LanMenu::rebuild()
       add_inactive(fmt::format(fmt::runtime(_("Listening on TCP port {}")), lan::session().port()), true);
       m_guest_label = &add_inactive({}, true);
       if (!m_in_game)
-        add_entry(CHOOSE_LEVEL, _("Choose Level"))
+      {
+        add_entry(WORLD_MAP, _("World Map"))
+          .set_help(_("Continue the LAN adventure on Icy Island."));
+        add_entry(CHOOSE_LEVEL, _("Quick Level"))
           .set_help(_("Select a built-in level for the LAN session."));
+      }
       add_entry(STOP, _("Stop Hosting"));
       break;
 
@@ -284,6 +288,10 @@ LanMenu::menu_action(MenuItem& item)
       case STOP:
         lan::session().stop();
         refresh();
+        break;
+
+      case WORLD_MAP:
+        lan::session().open_map();
         break;
 
       case CHOOSE_LEVEL:

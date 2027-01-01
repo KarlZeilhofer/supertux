@@ -39,7 +39,12 @@ WorldmapMenu::WorldmapMenu()
 #endif
   add_submenu(_("Options"), MenuStorage::INGAME_OPTIONS_MENU);
   add_hl();
-  add_entry(MNID_QUITWORLDMAP, _("Leave World"));
+#ifdef ENABLE_LAN_COOP
+  if (lan::session().on_map())
+    add_entry(MNID_QUITWORLDMAP, _("Leave World and Stop Hosting"));
+  else
+#endif
+    add_entry(MNID_QUITWORLDMAP, _("Leave World"));
 }
 
 void
@@ -53,6 +58,13 @@ WorldmapMenu::menu_action(MenuItem& item)
 
     case MNID_QUITWORLDMAP:
       MenuManager::instance().clear_menu_stack();
+#ifdef ENABLE_LAN_COOP
+      if (lan::session().on_map())
+      {
+        lan::session().stop();
+        break;
+      }
+#endif
       ScreenManager::current()->pop_screen();
       break;
   }

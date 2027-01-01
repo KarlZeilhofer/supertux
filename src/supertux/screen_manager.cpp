@@ -46,6 +46,7 @@
 #include "supertux/globals.hpp"
 #ifdef ENABLE_LAN_COOP
 #  include "supertux/lan_session.hpp"
+#  include "worldmap/worldmap.hpp"
 #endif
 #include "supertux/level.hpp"
 #include "supertux/menu/menu_storage.hpp"
@@ -372,7 +373,7 @@ ScreenManager::draw_lan_status(DrawingContext& context)
   const auto& network = lan::session();
   const float center = context.get_width() * 0.5f;
   const float bottom = context.get_height() - BORDER_Y;
-  if (network.waiting() || network.paused())
+  if ((network.waiting() && !network.on_map()) || network.paused())
   {
     context.color().draw_filled_rect(context.get_rect(), Color(0.f, 0.f, 0.f, 0.64f), LAYER_GUI);
     context.color().draw_text(Resources::normal_font,
@@ -380,7 +381,8 @@ ScreenManager::draw_lan_status(DrawingContext& context)
                                                   _("Paused by the host"),
                               Vector(center, context.get_height() * 0.5f), ALIGN_CENTER, LAYER_GUI + 1);
   }
-  const std::string label = fmt::format(fmt::runtime(_("Player {}  ·  Esc to disconnect")), network.player_slot() + 2);
+  const std::string label = network.on_map() ? _("Host selects the level  ·  Esc to disconnect") :
+    fmt::format(fmt::runtime(_("Player {}  ·  Esc to disconnect")), network.player_slot() + 2);
   const float half_width = Resources::small_font->get_text_width(label) * 0.5f + 6.f;
   context.color().draw_filled_rect(Rectf(center - half_width, bottom - 4.f, center + half_width,
                                         bottom + Resources::small_font->get_height()),
@@ -438,6 +440,12 @@ ScreenManager::update_gamelogic(float dt_sec)
       auto* window = m_video_system.get_window();
       const bool focused = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
       network.send_input(controller, focused && network.client_playing() && !network.paused());
+      if (network.on_map() && worldmap::WorldMap::current()->lan_ready())
+      {
+        g_game_time += dt_sec;
+        SquirrelVirtualMachine::current()->update(g_game_time);
+        worldmap::WorldMap::current()->get_sector().update(dt_sec);
+      }
     }
     return;
   }

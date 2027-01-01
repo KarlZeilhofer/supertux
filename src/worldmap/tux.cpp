@@ -390,6 +390,10 @@ Tux::update_input_direction()
 void
 Tux::update(float dt_sec)
 {
+#ifdef ENABLE_LAN_COOP
+  if (m_worldmap->is_lan_guest())
+    return;
+#endif
   if (m_worldmap->get_sector().get_camera().is_panning()) return;
 
   update_input_direction();

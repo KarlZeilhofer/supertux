@@ -474,7 +474,7 @@ if(NOT EMSCRIPTEN)
     SDL3
   )
   if(ENABLE_LAN_COOP AND WIN32)
-    target_link_libraries(supertux2 PRIVATE ws2_32)
+    target_link_libraries(supertux2 PRIVATE ws2_32 dbghelp)
   endif()
   target_link_libraries(supertux2 PUBLIC
     Ogg

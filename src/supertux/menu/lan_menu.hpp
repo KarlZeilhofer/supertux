@@ -26,7 +26,7 @@ class LanMenu final : public Menu
 {
 private:
   enum class State { INITIAL, IDLE, HOSTING, DISCOVERING, JOINING, CONNECTED };
-  enum Entry { HOST = 1, JOIN, DISCOVER, STOP, CHOOSE_LEVEL, FIRST_DISCOVERED };
+  enum Entry { HOST = 1, JOIN, DISCOVER, STOP, WORLD_MAP, CHOOSE_LEVEL, FIRST_DISCOVERED };
 
 private:
   static std::string s_last_join_address;

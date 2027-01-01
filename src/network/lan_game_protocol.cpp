@@ -155,6 +155,17 @@ encode_ticks(std::uint32_t round, const Tick* ticks, std::size_t count)
 }
 
 std::vector<std::uint8_t>
+encode_map(const MapState& map)
+{
+  // Map selection takes place outside rounds. Use a fixed nonzero identifier.
+  auto data = header(GameEvent::MAP, 1);
+  append(data, map.x, 2);
+  append(data, map.y, 2);
+  append(data, map.solved, 4);
+  return data;
+}
+
+std::vector<std::uint8_t>
 encode_end(std::uint32_t round)
 {
   return header(GameEvent::END, round);
@@ -180,6 +191,11 @@ decode_game_message(const std::vector<std::uint8_t>& bytes)
 
   switch (message.event)
   {
+    case GameEvent::MAP:
+      message.map.x = static_cast<std::uint16_t>(reader.take(2));
+      message.map.y = static_cast<std::uint16_t>(reader.take(2));
+      message.map.solved = static_cast<std::uint32_t>(reader.take(4));
+      break;
     case GameEvent::BEGIN:
     {
       message.start.round = message.round;

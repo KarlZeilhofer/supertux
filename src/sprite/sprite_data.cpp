@@ -443,7 +443,9 @@ SpriteData::parse_action(const ReaderMapping& mapping)
 
   // Reset loop-frame, if it's specified in current action, but not-in-range of total frames.
   const int frames = static_cast<int>(action->surfaces.size());
-  if (action->loop_frame > frames && frames > 0)
+  if (frames == 0)
+    throw std::runtime_error("Empty animation '" + action->name + "' in sprite '" + m_filename + "'");
+  if (action->loop_frame > frames)
   {
     log_warning << "'loop-frame' of action '" << action->name << "' in sprite '" << m_filename << "' not-in-range of total frames." << std::endl;
     action->loop_frame = 1;

@@ -17,7 +17,11 @@
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "worldmap/worldmap_sector.hpp"
+#include "config.h"
 
+#ifdef ENABLE_LAN_COOP
+#  include "supertux/lan_session.hpp"
+#endif
 #include <simplesquirrel/class.hpp>
 #include <simplesquirrel/vm.hpp>
 
@@ -287,6 +291,13 @@ WorldMapSector::update(float dt_sec)
   GameObjectManager::update(dt_sec);
 
   m_camera->update(dt_sec);
+#ifdef ENABLE_LAN_COOP
+  if (m_parent.is_lan_guest())
+  {
+    flush_game_objects();
+    return;
+  }
+#endif
 
   {
     if(!m_tux->is_moving())
@@ -358,6 +369,17 @@ WorldMapSector::update(float dt_sec)
                                     level_->get_pos().y +  8 - m_camera->get_offset().y);
           std::string levelfile = m_parent.m_levels_path + level_->get_level_filename();
 
+#ifdef ENABLE_LAN_COOP
+          if (m_parent.is_lan_map())
+          {
+            if (level_->is_auto_play())
+              return;
+            m_parent.save_state();
+            lan::session().start_level("levels/world1/" + level_->get_level_filename());
+            m_parent.m_in_level = true;
+            return;
+          }
+#endif
           auto game_session = std::make_unique<GameSession>(levelfile, m_parent.get_savegame(), &level_->get_statistics());
           if (m_parent.m_really_enter_level)
           {

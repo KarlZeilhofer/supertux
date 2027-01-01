@@ -57,7 +57,7 @@ constexpr std::size_t s_game_backlog_messages = 2048;
 
 // The wire format is one message type byte, a four-byte big endian length,
 // then the payload. Advertise the protocol independently of the game version.
-constexpr std::uint8_t s_protocol_version = 2;
+constexpr std::uint8_t s_protocol_version = 3;
 constexpr std::array<std::uint8_t, 6> s_protocol = {'S', 'T', 'L', 'A', 'N', s_protocol_version};
 constexpr std::array<std::uint8_t, 7> s_discovery_query = {'S', 'T', 'L', 'A', 'N', s_protocol_version, '?'};
 constexpr std::array<std::uint8_t, 7> s_discovery_reply = {'S', 'T', 'L', 'A', 'N', s_protocol_version, '!'};

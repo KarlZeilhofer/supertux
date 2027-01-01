@@ -828,7 +828,27 @@ GameSession::leave()
   if (is_lan_round())
   {
     remove_lan_players();
+    // Only carry unlocked island paths across the isolated round boundary.
+    const bool won_on_map = m_end_seq_started && lan::session().hosting() &&
+      worldmap::WorldMap::current() && worldmap::WorldMap::current()->is_lan_map();
+    auto& vm = SquirrelVirtualMachine::current()->get_vm();
+    auto round_state = vm.findTable("state");
     lan::session().level_left(*this);
+    // level_left restores the world map's script table before progress is saved.
+    if (won_on_map)
+    {
+      auto map_state = vm.findTable("state");
+      for (const char* key : {"fork_secret_v2", "fridge_secret_v2", "slide_secret_v2"})
+      {
+        int unlocked = 0, previous = 0;
+        if (round_state.get(key, unlocked))
+        {
+          map_state.get(key, previous);
+          map_state.set(key, previous | unlocked);
+        }
+      }
+      worldmap::WorldMapSector::current()->finished_level(m_level);
+    }
   }
 #endif
   MouseCursor::current()->set_visible(true);
@@ -1063,6 +1083,8 @@ GameSession::finish(bool win)
 #ifdef ENABLE_LAN_COOP
   if (is_lan_round())
   {
+    if (!m_lan_exit_requested)
+      m_end_seq_started = win;
     request_lan_exit();
     return;
   }

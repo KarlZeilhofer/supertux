@@ -85,7 +85,11 @@ computers. The host opens **LAN Co-op → Host LAN Game**. Guests choose
 **Join LAN Game**. Discovery uses UDP and the game uses TCP. Both use port
 27870 by default.
 
-The host selects a built-in level with **Choose Level**. One host and up to
+The host selects **World Map** to continue Icy Island. Move with the arrow
+keys and press Enter to play. Guests follow the host automatically. The host
+saves solved levels in the current profile's `lan-island.stsg`. **Quick Level**
+starts a standalone round without changing the map. All peers need protocol 3.
+Solo cutscenes are skipped. One host and up to
 three guests play, with one player per computer. Each computer simulates,
 renders and plays the level's sounds locally. The host sends timed inputs and
 round events. LAN rounds have their own score and items, separate from story

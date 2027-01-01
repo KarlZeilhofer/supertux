@@ -36,6 +36,8 @@ public:
   void join(const std::string& ipv4, uint16_t port);
   void stop();
   void poll();
+  void open_map();
+  bool on_map() const;
   void start_level(const std::string& path);
   void update_screens();
   void level_left(GameSession& game);
@@ -67,6 +69,7 @@ public:
   inline std::uint32_t slot_generation(unsigned slot) const { return m_active_tick.players[slot]; }
 
 private:
+  void sync_map();
   void open_level(LevelStart start);
   void receive(GameMessage message);
   void synchronize_guests();
@@ -76,6 +79,9 @@ private:
 
 private:
   Transport m_transport{};
+  std::optional<MapState> m_remote_map;
+  std::vector<std::uint8_t> m_last_map;
+  std::array<std::uint32_t, max_guests> m_map_guests{};
   std::array<Controller, max_guests + 1> m_controllers{};
   std::array<std::uint32_t, max_guests> m_sent_players{};
   std::optional<float> m_saved_game_time;
@@ -95,6 +101,7 @@ private:
   float m_simulation_time = 1.f;
   bool m_paused = false;
   bool m_remote_ended = false;
+  bool m_closing_map = false;
   bool m_reopen_menu = false;
 };
 

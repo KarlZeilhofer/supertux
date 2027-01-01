@@ -16,6 +16,7 @@
 
 #include "sprite/sprite.hpp"
 
+#include <algorithm>
 #include <assert.h>
 #include <unordered_set>
 
@@ -126,6 +127,12 @@ Sprite::clone() const
 }
 
 void
+Sprite::set_frame(int frame)
+{
+  m_frameidx = std::clamp(frame, 0, get_frames() - 1);
+}
+
+void
 Sprite::set_action(const std::string& name, const Direction& dir, int loops)
 {
   if (dir == Direction::NONE)
@@ -185,6 +192,8 @@ Sprite::set_action(const std::string& name, int loops)
   }
 
   m_action = newaction;
+  // Related actions may have different frame counts, even within a family.
+  set_frame(m_frameidx);
   m_last_ticks = g_game_time;
 }
 

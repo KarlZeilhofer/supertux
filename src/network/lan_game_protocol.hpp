@@ -28,7 +28,14 @@ namespace lan {
 constexpr std::size_t tick_batch_limit = 128;
 constexpr std::uint16_t all_controls = 0x07ff;
 
-enum class GameEvent : std::uint8_t { BEGIN = 1, TICKS, END, PAUSE };
+enum class GameEvent : std::uint8_t { BEGIN = 1, TICKS, END, PAUSE, MAP };
+
+struct MapState final
+{
+  std::uint16_t x = 0;
+  std::uint16_t y = 0;
+  std::uint32_t solved = 0;
+};
 
 struct LevelStart final
 {
@@ -53,12 +60,14 @@ struct Tick final
 struct GameMessage final
 {
   GameEvent event = GameEvent::END;
+  MapState map;
   LevelStart start;
   std::uint32_t round = 0;
   std::vector<Tick> ticks;
   bool paused = false;
 };
 
+std::vector<std::uint8_t> encode_map(const MapState& map);
 std::vector<std::uint8_t> encode_begin(const LevelStart& start);
 std::vector<std::uint8_t> encode_ticks(std::uint32_t round, const Tick* ticks, std::size_t count);
 std::vector<std::uint8_t> encode_end(std::uint32_t round);

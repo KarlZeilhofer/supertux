@@ -17,6 +17,8 @@
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "worldmap/worldmap.hpp"
+#include "util/gettext.hpp"
+#include "supertux/profile_manager.hpp"
 
 #include "audio/sound_manager.hpp"
 #include "gui/menu_manager.hpp"
@@ -126,13 +128,60 @@ WorldMap::load(const std::string& filename, Savegame& savegame,
     setup();
 }
 
+#ifdef ENABLE_LAN_COOP
+std::unique_ptr<WorldMap>
+WorldMap::create_lan_map(bool guest)
+{
+  auto save = guest ?
+    std::make_unique<Savegame>(ProfileManager::current()->get_current_profile(), "lan-guest") :
+    Savegame::from_current_profile("lan-island");
+  if (guest)
+    save->clear_state_table();
+  auto map = std::make_unique<WorldMap>("levels/world1/worldmap.stwm", *save);
+  map->m_lan_save = std::move(save);
+  map->m_lan_guest = guest;
+  return map;
+}
+#endif
+
 void
 WorldMap::setup()
 {
   MenuManager::instance().clear_menu_stack();
 
-  load_state();
+#ifdef ENABLE_LAN_COOP
+  if (m_lan_guest)
+  {
+    if (!m_sector)
+      set_sector("main", "", false);
+  }
+  else
+#endif
+    load_state();
+#ifdef ENABLE_LAN_COOP
+  if (is_lan_map())
+  {
+    // Solo cinematics are not multiplayer rounds. Start at the first playable tile.
+    auto& tux = m_sector->get_tux();
+    auto* tile = m_sector->at_object<LevelTile>();
+    const bool at_intro = tile && tile->get_level_filename() == "intro.stl";
+    for (auto& level : m_sector->get_objects_by_type<LevelTile>())
+    {
+      if (level.is_auto_play())
+        level.set_solved(true);
+      if (at_intro && level.get_level_filename() == "welcome_antarctica.stl")
+      {
+        tux.set_tile_pos(level.get_tile_pos());
+        tux.m_back_direction = Direction::NORTH;
+      }
+    }
+  }
+#endif
   m_sector->setup();
+#ifdef ENABLE_LAN_COOP
+  if (m_lan_guest)
+    ScreenManager::current()->set_screen_fade(nullptr);
+#endif
 
   /** Force the initial spawnpoint, if provided */
   if (!m_force_spawnpoint.empty())
@@ -149,7 +198,11 @@ WorldMap::setup()
 void
 WorldMap::leave()
 {
-  save_state();
+#ifdef ENABLE_LAN_COOP
+  // The round has its own Squirrel state. Save the map before starting it.
+  if (!m_lan_guest && !(is_lan_map() && m_in_level))
+#endif
+    save_state();
   m_sector->leave();
   MouseCursor::current()->set_visible(true);
 }
@@ -201,6 +254,9 @@ WorldMap::process_input(const Controller& controller)
     m_enter_level = false;
 
   if (controller.pressed(Control::ACTION) && !m_in_level &&
+#ifdef ENABLE_LAN_COOP
+      !is_lan_map() &&
+#endif
       !Editor::current())
   {
     MenuManager::instance().clear_menu_stack();
@@ -302,6 +358,13 @@ void
 WorldMap::change(const std::string& filename, const std::string& force_sector,
                  const std::string& force_spawnpoint)
 {
+#ifdef ENABLE_LAN_COOP
+  if (is_lan_map())
+  {
+    set_passive_message(_("LAN co-op is available on Icy Island."), 3.f);
+    return;
+  }
+#endif
   // Schedule worldmap to be changed to next frame.
   m_next_filename = filename;
   m_next_force_sector = force_sector;

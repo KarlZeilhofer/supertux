@@ -71,7 +71,7 @@ public:
 
   inline void set_frame_progress(float frame_progress) { m_frame = frame_progress; }
 
-  inline void set_frame(int frame) { m_frameidx = frame; }
+  void set_frame(int frame);
 
   /* Stop animation */
   void stop_animation() { m_animation_loops = 0; }
@@ -140,7 +140,7 @@ private:
 
   // between 0 and 1
   float m_frame;
-  // between 0 and get_frames()
+  // Zero-based index in the current action
   int m_frameidx;
   int m_animation_loops;
   float m_last_ticks;

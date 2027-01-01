@@ -240,7 +240,8 @@ void PhysfsSubsystem::find_mount_datadir()
     const char* basepath_c = SDL_GetBasePath();
     std::string basepath = basepath_c ? basepath_c : "./";
 
-    if (FileSystem::exists(FileSystem::join(BUILD_DATA_DIR, "credits.stxt")))
+    if (std::filesystem::path(BUILD_DATA_DIR).is_absolute() &&
+        FileSystem::exists(FileSystem::join(BUILD_DATA_DIR, "credits.stxt")))
     {
       m_datadir = BUILD_DATA_DIR;
 
@@ -316,7 +317,13 @@ void PhysfsSubsystem::find_mount_userdir()
     m_userdir = env_userdir;
   }
   else if (const char* physfs_prefdir =
-             PHYSFS_getPrefDir("SuperTux", "supertux2"))
+             PHYSFS_getPrefDir(
+#ifdef _WIN32
+               "Verlant", "SuperTux LAN Native"
+#else
+               "SuperTux", "supertux2"
+#endif
+             ))
   {
     m_userdir = physfs_prefdir;
   }
@@ -341,7 +348,7 @@ if (physfs_userdir != nullptr && !m_forced_userdir && !getenv("SUPERTUX2_USER_DI
 {
 #ifndef __HAIKU__
 #ifdef _WIN32
-std::string olduserdir = FileSystem::join(physfs_userdir, PACKAGE_NAME);
+std::string olduserdir = FileSystem::join(physfs_userdir, "verlant-supertux-lan-native");
 #else
 std::string olduserdir;
 // Extra safety check to ensure we can't move home.
@@ -759,7 +766,7 @@ Main::run(int argc, char** argv)
 #ifdef WIN32
 	//SDL is used instead of PHYSFS because both create the same path in app data
 	//However, PHYSFS is not yet initizlized, and this should be run before anything is initialized
-	std::string prefpath = SDL_GetPrefPath("SuperTux", "supertux2");
+	std::string prefpath = SDL_GetPrefPath("Verlant", "SuperTux LAN Native");
 
 	std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> converter;
 

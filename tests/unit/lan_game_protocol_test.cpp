@@ -15,6 +15,7 @@
 
 #include "network/lan_game_protocol.hpp"
 
+#include "supertux/lan_levels.hpp"
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -48,6 +49,17 @@ int main()
 {
   try
   {
+    auto map = lan::encode_map({44, 71, 0x04000001});
+    const auto state = lan::decode_game_message(map);
+    require(state.event == lan::GameEvent::MAP && state.map.x == 44 && state.map.y == 71 &&
+            state.map.solved == 0x04000001, "Map progress did not round-trip");
+    reject({map.begin(), map.end() - 1});
+    map.push_back(1);
+    reject(map);
+    require(lan::is_lan_level_path("levels/world1/somewhat_smaller_bath.stl") &&
+            !lan::is_lan_level_path("levels/world1/../world1/intro.stl") &&
+            !lan::is_lan_level_path("levels/world1/intro.stl"), "Invalid island level list");
+
     const lan::LevelStart start{0x01020304, 42, "levels/world1/welcome_antarctica.stl", {1, 2, 3}};
     const auto begin = lan::encode_begin(start);
     require(begin[1] == 1 && begin[4] == 4, "Round is not encoded in network byte order");

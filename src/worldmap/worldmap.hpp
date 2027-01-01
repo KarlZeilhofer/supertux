@@ -19,6 +19,7 @@
 #pragma once
 
 #include "supertux/screen.hpp"
+#include "config.h"
 #include "util/currenton.hpp"
 
 #include "control/controller.hpp"
@@ -45,6 +46,17 @@ public:
 public:
   WorldMap(const std::string& filename, Savegame& savegame,
            const std::string& force_sector = "", const std::string& force_spawnpoint = "");
+
+#ifdef ENABLE_LAN_COOP
+  static std::unique_ptr<WorldMap> create_lan_map(bool guest);
+  bool is_lan_map() const { return bool(m_lan_save); }
+  bool is_lan_guest() const { return m_lan_guest; }
+  bool lan_ready() const { return m_sector != nullptr; }
+private:
+  std::unique_ptr<Savegame> m_lan_save;
+  bool m_lan_guest = false;
+public:
+#endif
 
   void setup() override;
   void leave() override;

@@ -2185,7 +2185,8 @@ Player::draw(DrawingContext& context)
       set_action(sa_prefix + "-slide" + sa_postfix);
       if (m_was_crawling_before_slide || was_growing_before)
       {
-        m_sprite->set_frame(m_sprite->get_frames()); // Skip the "duck" animation when coming from crawling or slidegrowing
+        // LAN draws immediately, before the next animation update.
+        m_sprite->set_frame(m_sprite->get_frames() - 1);
         m_was_crawling_before_slide = false;
       }
     }
